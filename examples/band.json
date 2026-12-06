@@ -1,0 +1,10 @@
+{
+  "chart": {
+    "warp": ["indigo", "linen", "rust"],
+    "weft": ["sand", "moss"],
+    "rows": ["UUDD", "UUDD", "DDUU"]
+  },
+  "window": {"left": -1, "width": 5, "first_pick": 0, "picks": 4},
+  "start_side": "right",
+  "float_limit": 1
+}

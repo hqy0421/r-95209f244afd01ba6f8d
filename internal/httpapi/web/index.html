@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RibbonRelay 织带工坊</title>
+  <link rel="stylesheet" href="/assets/studio.css">
+  <script type="module" src="/assets/main.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell">
+      <p class="brand">RibbonRelay</p>
+      <nav aria-label="工作台工具">
+        <button data-panel="studio" aria-pressed="true">织稿与工作单</button>
+        <button data-panel="library" aria-pressed="false">花稿册</button>
+        <button data-panel="resize" aria-pressed="false">改幅对照</button>
+        <button data-panel="materials" aria-pressed="false">备纱试算</button>
+        <button data-panel="finish" aria-pressed="false">色面统计</button>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="studio" class="pane">
+      <div class="head">
+        <div>
+          <h1>织稿与工作单</h1>
+          <p>按实际的经、纬相位编织，校对每次投梭与打纬。</p>
+        </div>
+        <button type="button" id="sample">载入练习花稿</button>
+      </div>
+      <p id="studio-status" class="status" role="status"></p>
+      <div class="board">
+        <form class="card" id="draft">
+          <h2>花稿</h2>
+          <label>经色循环（逗号分隔）<input name="warp" required></label>
+          <label>纬色循环（逗号分隔）<input name="weft" required></label>
+          <label>组织格（每行填写 U 或 D）<textarea name="rows" rows="5" spellcheck="false" required></textarea></label>
+          <div class="fields">
+            <label>左侧经号<input name="left" type="number" step="1" required></label>
+            <label>经数<input name="width" type="number" min="1" max="256" step="1" required></label>
+            <label>第一道纬号<input name="first" type="number" step="1" required></label>
+            <label>纬数<input name="picks" type="number" min="1" max="512" step="1" required></label>
+            <label>起梭侧<select name="side"><option value="right">右</option><option value="left">左</option></select></label>
+            <label>长浮线上限<input name="limit" type="number" min="1" max="512" step="1" required></label>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit">生成并校样</button>
+            <button type="button" id="create-order">开工作单</button>
+            <button type="button" id="save-plan" disabled>下载挑线稿</button>
+          </div>
+        </form>
+        <section class="card" aria-label="织纹与实织工作单">
+          <h2>织纹校样</h2>
+          <div id="plan-view"></div>
+          <details id="worker" open>
+            <summary>实织工作单</summary>
+            <form id="work" class="actions">
+              <label>本批道数<input name="count" type="number" value="2" min="1" max="64" step="1" required></label>
+              <button type="submit" id="advance" disabled>确认本批</button>
+              <button type="button" id="transcript" disabled>查确认记录</button>
+            </form>
+            <div id="order-view"></div>
+            <div id="row-view"></div>
+          </details>
+        </section>
+      </div>
+    </section>
+    <section id="library" class="pane" hidden>
+      <div class="head">
+        <div>
+          <h1>花稿册</h1>
+          <p>按工件、织工和标签检索花稿，选定修订版后送回织稿台。</p>
+        </div>
+      </div>
+      <p id="library-status" class="status" role="status"></p>
+      <div class="board">
+        <section class="card">
+          <h2>查找花稿</h2>
+          <form id="find-draft" class="actions">
+            <label>查名称或经手人<input name="query" type="search" maxlength="80"></label>
+            <label>标签<input name="tag" maxlength="24"></label>
+            <label>状态<select name="view"><option value="">在用</option><option value="archived">已归档</option><option value="all">全部</option></select></label>
+            <button type="submit">检索</button>
+          </form>
+          <div id="cards"></div>
+        </section>
+        <section class="card">
+          <h2 id="card-title">新建花稿</h2>
+          <form id="card-form">
+            <div class="fields">
+              <label>花稿名<input name="name" maxlength="72" required></label>
+              <label>经手人<input name="maker" maxlength="60" required></label>
+            </div>
+            <label>标签（逗号分隔）<input name="tags"></label>
+            <label>说明<input name="note" maxlength="200"></label>
+            <label>本次稿件变更<input name="change" maxlength="160"></label>
+            <div class="actions">
+              <button type="submit" class="primary" id="record">保存当前织稿为新卡</button>
+              <button type="button" id="edit-meta" disabled>只更新卡片信息</button>
+              <button type="button" id="change-archive" disabled>归档</button>
+              <button type="button" id="fresh-card">新建</button>
+            </div>
+          </form>
+          <div id="history"></div>
+        </section>
+      </div>
+    </section>
+    <section id="resize" class="pane" hidden>
+      <div class="head">
+        <div>
+          <h1>改幅对照</h1>
+          <p>以左侧、中线或右侧固定经号试算新幅，核对两幅的实际织纹。</p>
+        </div>
+      </div>
+      <p id="resize-status" class="status" role="status"></p>
+      <div class="board">
+        <form class="card" id="width-form">
+          <h2>试样设置</h2>
+          <label>织带经数<input name="width" type="number" step="1" min="1" max="256" required></label>
+          <label>保留位置
+            <select name="anchor">
+              <option value="left">保持左侧</option>
+              <option value="center">保持中线</option>
+              <option value="right">保持右侧</option>
+            </select>
+          </label>
+          <label>校样纬数
+            <select name="count">
+              <option value="12">头 12 道</option>
+              <option value="32">头 32 道</option>
+              <option value="0">全部纬</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button class="primary" type="submit">试算新幅</button>
+            <button type="button" id="adopt-width" disabled>采用尺寸</button>
+            <button type="button" id="save-width" disabled>下载改幅报告</button>
+          </div>
+          <div id="resize-numbers"></div>
+        </form>
+        <section class="card">
+          <h2>改幅前后</h2>
+          <div id="resize-comparison"></div>
+        </section>
+      </div>
+    </section>
+    <section id="materials" class="pane" hidden>
+      <div class="head">
+        <div>
+          <h1>备纱试算</h1>
+          <p>按织稿实际使用的经纱和纬纱估算用量，厘清缩率与留线。</p>
+        </div>
+      </div>
+      <p id="materials-status" class="status" role="status"></p>
+      <div class="board">
+        <form class="card" id="estimator">
+          <h2>密度与加工余量</h2>
+          <div class="fields">
+            <label>每厘米经数<input name="ends_per_cm" type="number" value="8" min=".1" max="150" step=".1" required></label>
+            <label>每厘米纬数<input name="picks_per_cm" type="number" value="12" min=".1" max="150" step=".1" required></label>
+            <label>每根经废料 mm<input name="warp_waste_mm" type="number" value="250" min="0" max="10000" step=".1" required></label>
+            <label>单侧纬留线 mm<input name="weft_tails_mm" type="number" value="8" min="0" max="2000" step=".1" required></label>
+            <label>经纱织缩 %<input name="warp_take_up_pct" type="number" value="6" min="0" max="65" step=".1" required></label>
+            <label>纬纱织缩 %<input name="weft_take_up_pct" type="number" value="7" min="0" max="65" step=".1" required></label>
+            <label>纵向洗后缩率 %<input name="length_shrink_pct" type="number" value="5" min="0" max="65" step=".1" required></label>
+            <label>横向洗后缩率 %<input name="width_shrink_pct" type="number" value="5" min="0" max="65" step=".1" required></label>
+            <label>同稿织带条数<input name="run" type="number" value="3" min="1" max="1000" step="1" required></label>
+          </div>
+          <h2>纱线规格</h2>
+          <div id="prices"></div>
+          <div class="actions">
+            <button type="button" id="refresh-yarn">列出当前用色</button>
+            <button class="primary" type="submit">计算用量</button>
+            <button type="button" id="save-materials" disabled>下载用料 CSV</button>
+          </div>
+        </form>
+        <section class="card">
+          <h2>各色用量</h2>
+          <div id="material-result"></div>
+        </section>
+      </div>
+    </section>
+    <section id="finish" class="pane" hidden>
+      <div class="head">
+        <div>
+          <h1>色面统计</h1>
+          <p>校样后另看局部的色面占比及交错频次，用于核对染色和手感。</p>
+        </div>
+      </div>
+      <p id="finish-status" class="status" role="status"></p>
+      <div class="board">
+        <form class="card" id="finish-form">
+          <h2>统计范围</h2>
+          <label class="check"><input type="checkbox" name="partial">只看指定经纬范围</label>
+          <fieldset name="range" disabled>
+            <legend>绝对经纬号</legend>
+            <div class="fields">
+              <label>左边经号<input name="left" type="number" step="1" required></label>
+              <label>右边经号<input name="right" type="number" step="1" required></label>
+              <label>第一道纬<input name="first_pick" type="number" step="1" required></label>
+              <label>末道纬<input name="last_pick" type="number" step="1" required></label>
+            </div>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" class="primary">统计色面</button>
+            <button id="save-finish" type="button" disabled>下载色面数据</button>
+          </div>
+        </form>
+        <section class="card">
+          <h2>颜色与交错</h2>
+          <div id="finish-result"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
