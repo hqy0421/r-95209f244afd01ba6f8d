@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"ribbonrelay/internal/catalog"
+	"ribbonrelay/internal/derive"
 	"ribbonrelay/internal/layout"
 	"ribbonrelay/internal/proof"
 	"ribbonrelay/internal/weave"
@@ -32,6 +33,21 @@ func NewStudio(room *workroom.Room, library *catalog.Store) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/compile", jsonAction(http.StatusOK, weave.Compile))
 	mux.HandleFunc("POST /v1/inspect", jsonAction(http.StatusOK, inspect))
+	mux.HandleFunc("POST /v1/derive", func(w http.ResponseWriter, r *http.Request) {
+		var body deriveInput
+		if !decode(w, r, &body) {
+			return
+		}
+		output, err := derivePicks(body)
+		var conflicts *derive.ConflictError
+		if errors.As(err, &conflicts) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"error": err.Error(), "conflicts": conflicts.Conflicts,
+			})
+			return
+		}
+		respond(w, http.StatusOK, output, err)
+	})
 	mux.HandleFunc("POST /v1/resize", jsonAction(http.StatusOK, resize))
 	mux.HandleFunc("POST /v1/orders", jsonAction(http.StatusCreated, room.Open))
 	mux.HandleFunc("GET /v1/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +85,19 @@ type inspectInput struct {
 	Observed weave.Plan `json:"observed"`
 }
 
+type deriveInput struct {
+	Job   weave.Job       `json:"job"`
+	From  *proof.Position `json:"from"`
+	Picks []derive.Notes  `json:"picks"`
+	Then  *derive.Moves   `json:"then"`
+}
+
+type deriveOutput struct {
+	Steps    []weave.Step   `json:"steps"`
+	Position proof.Position `json:"position"`
+	Proof    proof.Report   `json:"proof"`
+}
+
 type resizeInput struct {
 	Job    weave.Job `json:"job"`
 	Width  int       `json:"width"`
@@ -88,6 +117,20 @@ type advanceInput struct {
 
 func inspect(body inspectInput) (proof.Report, error) {
 	return proof.Inspect(body.Target, body.Observed)
+}
+
+func derivePicks(body deriveInput) (deriveOutput, error) {
+	result, err := derive.Solve(body.Job, derive.Request{
+		From: body.From, Picks: body.Picks, Then: body.Then,
+	})
+	if err != nil {
+		return deriveOutput{}, err
+	}
+	report, err := proof.Inspect(body.Job, result.Observed)
+	if err != nil {
+		return deriveOutput{}, fmt.Errorf("the derived picks cannot be followed by the draft: %w", err)
+	}
+	return deriveOutput{Steps: result.Steps, Position: result.Position, Proof: report}, nil
 }
 
 func resize(body resizeInput) (resizeOutput, error) {

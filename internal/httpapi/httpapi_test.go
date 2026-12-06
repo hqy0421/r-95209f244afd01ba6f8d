@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"testing"
 
+	"ribbonrelay/internal/derive"
 	"ribbonrelay/internal/draft"
 	"ribbonrelay/internal/httpapi"
 	"ribbonrelay/internal/layout"
@@ -92,6 +93,68 @@ func TestWorkshopHTTP(t *testing.T) {
 	}
 	plan.Steps[1].From = weave.Right
 	send(t, server, http.MethodPost, "/v1/inspect", body, 422, nil)
+}
+
+func TestDeriveHTTP(t *testing.T) {
+	server := httptest.NewServer(httpapi.New(workroom.New()))
+	t.Cleanup(server.Close)
+
+	var request struct {
+		Job   weave.Job       `json:"job"`
+		From  *proof.Position `json:"from"`
+		Picks []derive.Notes  `json:"picks"`
+		Then  *derive.Moves   `json:"then"`
+	}
+	readSample(t, "derive.json", &request)
+
+	var output struct {
+		Steps    []weave.Step   `json:"steps"`
+		Position proof.Position `json:"position"`
+		Proof    proof.Report   `json:"proof"`
+	}
+	send(t, server, http.MethodPost, "/v1/derive", request, 200, &output)
+	wantSteps := []weave.Step{
+		{Pick: 3, Raise: []int{0, 1}, Lower: []int{2}, From: weave.Left, To: weave.Right, Weft: "moss"},
+		{Pick: 4, Raise: []int{}, Lower: []int{1}, From: weave.Right, To: weave.Left, Weft: "sand"},
+	}
+	if !reflect.DeepEqual(output.Steps, wantSteps) {
+		t.Fatalf("wrong derived steps: %+v", output.Steps)
+	}
+	wantPosition := proof.Position{NextPick: 5, Side: weave.Left, Raised: []int{-1, 0, 3}}
+	if !reflect.DeepEqual(output.Position, wantPosition) {
+		t.Fatalf("wrong position: %+v", output.Position)
+	}
+	if len(output.Proof.Differences) != 0 || len(output.Proof.Rows) != 6 {
+		t.Fatalf("derived picks failed the proof: %+v", output.Proof)
+	}
+	wantFloat := proof.Float{End: -1, FirstPick: 2, LastPick: 4, Face: "front"}
+	if len(output.Proof.Floats) != 2 || output.Proof.Floats[0] != wantFloat {
+		t.Fatalf("wrong floats: %+v", output.Proof.Floats)
+	}
+
+	// A face color neither material can produce is a color conflict.
+	request.Picks[0].Face[0] = "gold"
+	var failure struct {
+		Error     string            `json:"error"`
+		Conflicts []derive.Conflict `json:"conflicts"`
+	}
+	send(t, server, http.MethodPost, "/v1/derive", request, 422, &failure)
+	if len(failure.Conflicts) != 1 || failure.Conflicts[0] != (derive.Conflict{
+		Pick: 3, End: 0, Kind: derive.Color,
+		Detail: `face color "gold" matches neither warp "indigo" nor weft "moss"`,
+	}) {
+		t.Fatalf("wrong color conflict: %+v", failure)
+	}
+
+	// A noted mark that fights the only lift producing the color is a
+	// structure conflict.
+	readSample(t, "derive.json", &request)
+	request.Picks[1].Marks = map[int]string{2: "U"}
+	send(t, server, http.MethodPost, "/v1/derive", request, 422, &failure)
+	if len(failure.Conflicts) != 1 || failure.Conflicts[0].Kind != derive.Structure ||
+		failure.Conflicts[0].Pick != 4 || failure.Conflicts[0].End != 2 {
+		t.Fatalf("wrong structure conflict: %+v", failure)
+	}
 }
 
 func TestResizeHTTP(t *testing.T) {

@@ -1,0 +1,17 @@
+{
+  "job": {
+    "chart": {
+      "warp": ["indigo", "sand", "rust"],
+      "weft": ["sand", "moss"],
+      "rows": ["UDDU", "DUUD", "DDUU", "UUDU"]
+    },
+    "window": {"left": -1, "width": 5, "first_pick": 0, "picks": 6},
+    "start_side": "right",
+    "float_limit": 2
+  },
+  "from": {"next_pick": 3, "side": "left", "raised": [-1, 2, 3]},
+  "picks": [
+    {"pick": 3, "face": {"-1": "rust", "0": "indigo", "1": "sand", "2": "moss", "3": "indigo"}},
+    {"pick": 4, "face": {"-1": "rust", "0": "indigo", "1": "sand", "2": "sand", "3": "indigo"}}
+  ]
+}

@@ -1,6 +1,6 @@
 # RibbonRelay
 
-手工织带工坊的离散织稿服务。用色经、色纬和组织格写稿，编译成可连续操作的挑经动作。每道纬包含抬下动作、梭行方向和纬色。独立校样会按实际动作重建织纹，指出结构或颜色偏差，并标出过长的纵向浮线。改幅保留指定固定点，可直接编织新窗口。
+手工织带工坊的离散织稿服务。用色经、色纬和组织格写稿，编译成可连续操作的挑经动作。每道纬包含抬下动作、梭行方向和纬色。独立校样会按实际动作重建织纹，指出结构或颜色偏差，并标出过长的纵向浮线。只拿到两三道的正面配色和零星注记时，可以从当前梭位推导续织挑法，接回下一道的既定挑线。改幅保留指定固定点，可直接编织新窗口。
 
 ## 启动
 
@@ -29,9 +29,12 @@ curl -fsS -H 'Content-Type: application/json' -d '{"cursor":0,"count":2}' "$base
 curl -fsS -H 'Content-Type: application/json' -d '{"cursor":2,"count":2}' "$base/orders/band-1/advance"
 curl -fsS "$base/orders/band-1/transcript?offset=0&limit=4"
 curl -fsS -H 'Content-Type: application/json' --data-binary @examples/resize.json "$base/resize"
+curl -fsS -H 'Content-Type: application/json' --data-binary @examples/derive.json "$base/derive"
 ```
 
 样例经线从绝对经号 −1 到 3。第一道纬从右到左，抬起 0 和 1 号经，正面依次看到 sand、indigo、linen、sand、sand。第二道沿用抬起的经线，从相反方向投梭。织到两道时可以看到从第 0 纬开始尚未闭合的浮线。下一批第 2 纬换组织，这些跨批浮线随换面而闭合。右侧固定改为三根经时，新窗口保留经号 1 到 3，左侧裁去 −1 和 0 号经，第一道正面变为 linen、sand、sand。
+
+样例 derive.json 演示挑法推导。织到第 3 道前梭在左，−1、2、3 号经抬起，只凭第 3、4 道的正面配色续织。第 4 道的 1 号经经纬同为 sand，正面颜色定不了上下；但下一道的既定挑线（第 5 道抬 1、2 号经，放 −1、0、3 号经）要求 1 号经届时在下，所以第 4 道必须把它放下。推导返回这两道的抬下动作和到达位置，并拼回成稿重放校样：露色与经位全部对上，同时列出 −1 和 3 号经在第 2 至 4 道的正面浮线。
 
 ## HTTP 合同
 
@@ -40,6 +43,7 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @examples/resize.jso
 | GET /healthz | 无 | 进程状态 |
 | POST /v1/compile | Job | 可独立重放的 Plan |
 | POST /v1/inspect | target 为 Job，observed 为 Plan | 实际色面、格点差异和浮线 |
+| POST /v1/derive | job 为成稿，from 为当前梭位（可省，默认起织），picks 为各道正面配色与已注明上下关系，then 为下一道既定挑线（可省，取成稿计划） | 推导的挑线步骤、到达位置与全稿校样 |
 | POST /v1/resize | job 为 Job，width 为目标经数，anchor 为 left、center 或 right | 幅面变化、改幅计划与校样 |
 | POST /v1/orders | Job | 新工作单和初始位置 |
 | GET /v1/orders/{id} | 无 | 当前工作边界及未闭合浮线 |
@@ -54,4 +58,5 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @examples/resize.jso
 - `chart.warp` 和 `chart.weft` 各是 1–32 个循环色名，每个非空色名最多 48 字节。矩形 `chart.rows` 最多 32×32，U 表示经在纬上方，D 表示经在纬下方。相同色名也可以有不同交错结构。
 - 计划头记录第一道纬前的梭位、经色和窗口，所有经初始处于下位。每步的 `raise` 和 `lower` 为递增的绝对经号。梭子每道从其所在一端到另一端，投梭和打纬构成一道完整操作。
 - 校样要求实织计划覆盖相同窗口，并按实际记录用料和起梭。任何格的上下关系或正面颜色不合都会返回该格的目标及实况。一根经在连续多道处于同一面便构成纵向浮线，超过 `float_limit` 才报告。试织批次只结算已闭合浮线，进行中的过长浮线放在工作单状态。全稿结束时结算其余浮线。浮线提示用于复核，可以继续试织。
+- 挑法推导只用料色循环、当前梭位、各道注记和下一道既定挑线，不读成稿组织。每格先按正面配色限定上下（经纬同色时两皆可），再按注明上下关系和接道需要收窄，自由格保持上道状态。正面配色经纬都织不出记配色冲突，注明关系或接道要求相互抵牾记组织冲突，全部冲突随 422 一并列出。当前梭位必须在成稿轨道上；推导步骤拼回成稿由校样重放核对，无法续织时同样以 422 拒绝。
 - 改幅以含端点的绝对经号返回重叠、裁去和新增范围。偶数宽度取中间偏左的经作中心固定点。横幅的共同周期采用各经完整 U/D 组织列和经色的重复周期，`visible` 是当前可见列签名序列在有限窗口中的最小重复间距，可包含末尾残段。完整循环数及余经数按共同周期计算。
